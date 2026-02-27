@@ -1,0 +1,280 @@
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local lp = Players.LocalPlayer
+local pGui = lp:WaitForChild("PlayerGui")
+
+-- Variables de stockage
+local fakeRobuxTotal = 0
+local isSpoofing = false
+
+-- Nettoyage si déjà existant
+if pGui:FindFirstChild("RobuxSystemFinal") then pGui.RobuxSystemFinal:Destroy() end
+
+local sg = Instance.new("ScreenGui")
+sg.Name = "RobuxSystemFinal"
+sg.ResetOnSpawn = false
+sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+sg.Parent = pGui
+
+-- ===================== RÉCUPÉRATION DU NOM DU JOUEUR CIBLE =====================
+local function getGiftingTarget()
+    local target = "quelqu'un"
+    for _, v in ipairs(pGui:GetDescendants()) do
+        if v:IsA("TextLabel") and v.Text:find("GIFTING:") then
+            local cleanText = v.Text:gsub("GIFTING:", ""):gsub("@", ""):gsub(" ", "")
+            if cleanText ~= "" then target = cleanText break end
+        end
+    end
+    return target
+end
+
+-- ===================== TEXTE VERT "YOU GIFTED" =====================
+local function showGiftSuccess(target)
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 0, 40)
+    label.Position = UDim2.new(0, 0, 0.9, 0)
+    label.BackgroundTransparency = 1
+    label.Text = "You gifted Admin Commands to " .. target .. "!"
+    label.TextColor3 = Color3.fromRGB(0, 255, 0)
+    label.TextSize = 24
+    label.Font = Enum.Font.GothamBlack
+    label.ZIndex = 500
+    label.Parent = sg
+    
+    local stroke = Instance.new("UIStroke", label)
+    stroke.Thickness = 2
+    stroke.Color = Color3.fromRGB(0, 0, 0)
+    
+    label.TextTransparency = 1
+    stroke.Transparency = 1
+    TweenService:Create(label, TweenInfo.new(0.5), {TextTransparency = 0}):Play()
+    TweenService:Create(stroke, TweenInfo.new(0.5), {Transparency = 0}):Play()
+    
+    task.spawn(function()
+        task.wait(4)
+        TweenService:Create(label, TweenInfo.new(1), {TextTransparency = 1}):Play()
+        TweenService:Create(stroke, TweenInfo.new(1), {Transparency = 1}):Play()
+        task.wait(1)
+        label:Destroy()
+    end)
+end
+
+-- ===================== POPUP "PURCHASE COMPLETED" =====================
+local function showPurchaseCompleted(itemName)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(0, 320, 0, 180)
+    frame.Position = UDim2.new(0.5, -160, 0.5, -90)
+    frame.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+    frame.BorderSizePixel = 0
+    frame.ZIndex = 2000
+    frame.Parent = sg
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
+    
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, 0, 0, 30)
+    title.Position = UDim2.new(0, 0, 0, 65)
+    title.Text = "Purchase completed"
+    title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    title.TextSize = 18
+    title.Font = Enum.Font.GothamBold
+    title.BackgroundTransparency = 1
+    title.Parent = frame
+
+    local sub = Instance.new("TextLabel")
+    sub.Size = UDim2.new(0.9, 0, 0, 40)
+    sub.Position = UDim2.new(0.05, 0, 0, 95)
+    sub.Text = "You have successfully bought [Gift] " .. itemName .. "."
+    sub.TextColor3 = Color3.fromRGB(200, 200, 200)
+    sub.TextSize = 12
+    sub.TextWrapped = true
+    sub.Font = Enum.Font.GothamMedium
+    sub.BackgroundTransparency = 1
+    sub.Parent = frame
+    
+    local ok = Instance.new("TextButton")
+    ok.Size = UDim2.new(0.9, 0, 0, 35)
+    ok.Position = UDim2.new(0.05, 0, 1, -45)
+    ok.BackgroundColor3 = Color3.fromRGB(0, 110, 255)
+    ok.Text = "OK"
+    ok.TextColor3 = Color3.fromRGB(255, 255, 255)
+    ok.Font = Enum.Font.GothamBold
+    ok.Parent = frame
+    Instance.new("UICorner", ok)
+    
+    ok.MouseButton1Click:Connect(function()
+        frame:Destroy()
+        -- Le message vert n'apparait qu'APRES avoir cliqué sur OK
+        showGiftSuccess(getGiftingTarget())
+    end)
+end
+
+-- ===================== MENU "BUY ITEM" AVEC BARRE DE PROGRESSION =====================
+local function showBuyItemMenu(itemName, price)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(0, 380, 0, 220)
+    frame.Position = UDim2.new(0.5, -190, 0.5, -110)
+    frame.BackgroundColor3 = Color3.fromRGB(45, 52, 71) -- Couleur bleutée de ton screen
+    frame.BorderSizePixel = 0
+    frame.ZIndex = 1500
+    frame.Parent = sg
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 15)
+
+    local header = Instance.new("TextLabel")
+    header.Size = UDim2.new(0.5, 0, 0, 40)
+    header.Position = UDim2.new(0, 20, 0, 10)
+    header.Text = "Buy Item"
+    header.TextColor3 = Color3.fromRGB(255, 255, 255)
+    header.TextSize = 20
+    header.Font = Enum.Font.GothamBold
+    header.TextXAlignment = Enum.TextXAlignment.Left
+    header.BackgroundTransparency = 1
+    header.ZIndex = 1501
+    header.Parent = frame
+
+    local rbuxBalance = Instance.new("TextLabel")
+    rbuxBalance.Size = UDim2.new(0.4, 0, 0, 40)
+    rbuxBalance.Position = UDim2.new(0.5, 0, 0, 10)
+    rbuxBalance.Text = " " .. fakeRobuxTotal
+    rbuxBalance.TextColor3 = Color3.fromRGB(255, 255, 255)
+    rbuxBalance.TextSize = 16
+    rbuxBalance.Font = Enum.Font.GothamMedium
+    rbuxBalance.TextXAlignment = Enum.TextXAlignment.Right
+    rbuxBalance.BackgroundTransparency = 1
+    rbuxBalance.ZIndex = 1501
+    rbuxBalance.Parent = frame
+
+    local apLabel = Instance.new("TextLabel")
+    apLabel.Size = UDim2.new(0, 60, 0, 60)
+    apLabel.Position = UDim2.new(0, 30, 0, 60)
+    apLabel.Text = "AP"
+    apLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    apLabel.TextSize = 40
+    apLabel.Font = Enum.Font.GothamBlack
+    apLabel.BackgroundTransparency = 1
+    apLabel.ZIndex = 1501
+    apLabel.Parent = frame
+
+    local desc = Instance.new("TextLabel")
+    desc.Size = UDim2.new(0.6, 0, 0, 60)
+    desc.Position = UDim2.new(0, 100, 0, 60)
+    desc.Text = itemName .. "\n " .. price
+    desc.TextColor3 = Color3.fromRGB(255, 255, 255)
+    desc.TextSize = 16
+    desc.Font = Enum.Font.GothamMedium
+    desc.TextXAlignment = Enum.TextXAlignment.Left
+    desc.BackgroundTransparency = 1
+    desc.ZIndex = 1501
+    desc.Parent = frame
+
+    local buyBtn = Instance.new("TextButton")
+    buyBtn.Size = UDim2.new(0.9, 0, 0, 45)
+    buyBtn.Position = UDim2.new(0.05, 0, 1, -65)
+    buyBtn.BackgroundColor3 = Color3.fromRGB(0, 162, 255)
+    buyBtn.Text = "Buy"
+    buyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    buyBtn.Font = Enum.Font.GothamBold
+    buyBtn.TextSize = 18
+    buyBtn.ZIndex = 1501
+    buyBtn.Parent = frame
+    Instance.new("UICorner", buyBtn)
+
+    -- SYSTÈME DE BARRE DE PROGRESSION
+    local progressBackground = Instance.new("Frame")
+    progressBackground.Size = buyBtn.Size
+    progressBackground.Position = buyBtn.Position
+    progressBackground.BackgroundColor3 = Color3.fromRGB(0, 80, 130)
+    progressBackground.Visible = false
+    progressBackground.ZIndex = 1502
+    progressBackground.Parent = frame
+    Instance.new("UICorner", progressBackground)
+
+    local progressBar = Instance.new("Frame")
+    progressBar.Size = UDim2.new(0, 0, 1, 0)
+    progressBar.BackgroundColor3 = Color3.fromRGB(0, 200, 255)
+    progressBar.BorderSizePixel = 0
+    progressBar.ZIndex = 1503
+    progressBar.Parent = progressBackground
+    Instance.new("UICorner", progressBar)
+
+    buyBtn.MouseButton1Click:Connect(function()
+        buyBtn.Visible = false
+        progressBackground.Visible = true
+        
+        -- Animation de la barre
+        local tween = TweenService:Create(progressBar, TweenInfo.new(1.5, Enum.EasingStyle.Linear), {Size = UDim2.new(1, 0, 1, 0)})
+        tween:Play()
+        
+        tween.Completed:Connect(function()
+            task.wait(0.2)
+            frame:Destroy()
+            if fakeRobuxTotal >= price then
+                fakeRobuxTotal = fakeRobuxTotal - price
+                showPurchaseCompleted(itemName)
+            end
+        end)
+    end)
+end
+
+-- ===================== LOGIQUE ESPION (HOOK CLIC 7,499) =====================
+local function hookInputs()
+    UserInputService.InputBegan:Connect(function(input, proc)
+        if not proc then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            task.wait(0.05)
+            local mPos = UserInputService:GetMouseLocation()
+            local objects = pGui:GetGuiObjectsAtPosition(mPos.X, mPos.Y)
+            
+            for _, obj in ipairs(objects) do
+                if (obj:IsA("TextButton") and (obj.Text:find("7,499") or obj.Text:find("7499"))) or 
+                   (obj:IsA("ImageButton") and obj.Parent:FindFirstChildWhichIsA("TextLabel") and obj.Parent:FindFirstChildWhichIsA("TextLabel").Text:find("7,499")) then
+                    
+                    showBuyItemMenu("Admin Commands", 7499)
+                    break
+                end
+            end
+        end
+    end)
+end
+
+-- ===================== SETUP & MAINTIEN =====================
+local setup = Instance.new("Frame")
+setup.Size = UDim2.new(0, 300, 0, 180)
+setup.Position = UDim2.new(0.5, -150, 0.5, -90)
+setup.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+setup.Parent = sg
+Instance.new("UICorner", setup)
+local sbox = Instance.new("TextBox")
+sbox.Size = UDim2.new(0.8, 0, 0, 40)
+sbox.Position = UDim2.new(0.1, 0, 0.35, 0)
+sbox.PlaceholderText = "Mettre Robux..."
+sbox.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+sbox.TextColor3 = Color3.fromRGB(255, 255, 255)
+sbox.Parent = setup
+Instance.new("UICorner", sbox)
+local sbtn = Instance.new("TextButton")
+sbtn.Size = UDim2.new(0.8, 0, 0, 40)
+sbtn.Position = UDim2.new(0.1, 0, 0.65, 0)
+sbtn.Text = "LANCER"
+sbtn.BackgroundColor3 = Color3.fromRGB(0, 255, 120)
+sbtn.Parent = setup
+Instance.new("UICorner", sbtn)
+
+RunService.RenderStepped:Connect(function()
+    if isSpoofing then
+        pcall(function()
+            local l = CoreGui.RobloxGui:FindFirstChild("RobuxAmount", true) or CoreGui.RobloxGui:FindFirstChild("RobuxText", true) or CoreGui.RobloxGui:FindFirstChild("RobuxLabel", true)
+            if l then l.Text = tostring(fakeRobuxTotal) end
+        end)
+    end
+end)
+
+sbtn.MouseButton1Click:Connect(function()
+    fakeRobuxTotal = tonumber(sbox.Text) or 0
+    isSpoofing = true
+    setup:Destroy()
+    hookInputs()
+end)
